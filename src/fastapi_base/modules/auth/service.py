@@ -13,7 +13,6 @@ from fastapi_base.core.security.passwords import (
     verify_password,
 )
 from fastapi_base.core.security.principal import Principal
-from fastapi_base.modules.auth.google import GoogleVerifier
 from fastapi_base.modules.auth.mailer import AuthMailer
 from fastapi_base.modules.auth.models import TokenPurpose
 from fastapi_base.modules.auth.repository import ActionTokenRepository
@@ -28,7 +27,6 @@ from fastapi_base.modules.auth.sessions import SessionService, TokenPair
 from fastapi_base.modules.users.models import User, UserRole
 from fastapi_base.modules.users.repository import (
     RoleRepository,
-    UserIdentityRepository,
     UserRepository,
     UserRoleRepository,
 )
@@ -40,8 +38,8 @@ GOOGLE = "google"
 logger = structlog.get_logger(__name__)
 
 
-class AuthService(TransactionalService):
-    """Authentication services for auth user cases, such as login, registration, and token management."""
+class RegistrationService(TransactionalService):
+    """Service for handling user registration."""
 
     def __init__(
         self,
@@ -50,26 +48,19 @@ class AuthService(TransactionalService):
         user_repository: UserRepository,
         role_repository: RoleRepository,
         user_role_repository: UserRoleRepository,
-        user_identity_repository: UserIdentityRepository,
         action_token_repository: ActionTokenRepository,
-        session_service: SessionService,
         mailer: AuthMailer,
-        google_verifier: GoogleVerifier,
         deferred: DeferredTasks,
     ) -> None:
         super().__init__(session)
         self.user_repository = user_repository
         self.role_repository = role_repository
         self.user_role_repository = user_role_repository
-        self.user_identity_repository = user_identity_repository
         self.action_token_repository = action_token_repository
-        self.session_service = session_service
         self.mailer = mailer
-        self.google_verifier = google_verifier
         self.deferred = deferred
-        settings = get_settings()
-        self.verify_ttl = timedelta(hours=settings.email_verification_ttl_hours)
-        self.reset_ttl = timedelta(minutes=settings.password_reset_ttl_minutes)
+        self.settings = get_settings()
+        self.verify_ttl = timedelta(hours=self.settings.email_verification_ttl_hours)
 
     async def register_user(self, dataDTO: RegisterDTO) -> None:
         """Register a new user with the provided data and context."""
@@ -150,6 +141,35 @@ class AuthService(TransactionalService):
         if raw_token is not None:
             self.deferred.add(self.mailer.send_verification_email, email, raw_token)
 
+    async def _assign_default_role(self, user_id: int) -> None:
+        """Assign the default role to the user with the given ID."""
+        role = await self.role_repository.find_by_role(role=DEFAULT_ROLE)
+        if role is None:
+            raise BusinessLogicError(
+                message="Role not found", error_code=ErrorCode.NOT_FOUND
+            )
+        await self.user_role_repository.save(
+            UserRole(
+                user_id=user_id,
+                role_id=role.id,
+            )
+        )
+
+
+class LoginService(TransactionalService):
+    """Service for handling user login operations."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        user_repository: UserRepository,
+        session_service: SessionService,
+    ) -> None:
+        super().__init__(session)
+        self.user_repository = user_repository
+        self.session_service = session_service
+
     async def login(
         self, dataDTO: LoginDTO, request_context: RequestContext
     ) -> TokenPair:
@@ -214,6 +234,29 @@ class AuthService(TransactionalService):
         """Logout all sessions for the user represented by the given principal."""
         async with self.transaction():
             await self.session_service.end_all(user_id=principal.user_id)
+
+
+class PasswordService(TransactionalService):
+    """Service for handling password-related operations, such as hashing and verification."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        user_repository: UserRepository,
+        action_token_repository: ActionTokenRepository,
+        session_service: SessionService,
+        mailer: AuthMailer,
+        deferred: DeferredTasks,
+    ) -> None:
+        super().__init__(session)
+        self.user_repository = user_repository
+        self.action_token_repository = action_token_repository
+        self.session_service = session_service
+        self.mailer = mailer
+        self.deferred = deferred
+        self.settings = get_settings()
+        self.reset_ttl = timedelta(minutes=self.settings.password_reset_ttl_minutes)
 
     async def forgot_password(self, email: str) -> None:
         """Initiate the forgot password process for the user with the given email."""
@@ -305,17 +348,3 @@ class AuthService(TransactionalService):
             await self.session_service.end_all(user_id=user.id)
 
         self.deferred.add(self.mailer.send_password_changed_email, user.email)
-
-    async def _assign_default_role(self, user_id: int) -> None:
-        """Assign the default role to the user with the given ID."""
-        role = await self.role_repository.find_by_role(role=DEFAULT_ROLE)
-        if role is None:
-            raise BusinessLogicError(
-                message="Role not found", error_code=ErrorCode.NOT_FOUND
-            )
-        await self.user_role_repository.save(
-            UserRole(
-                user_id=user_id,
-                role_id=role.id,
-            )
-        )

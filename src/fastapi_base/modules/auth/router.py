@@ -9,7 +9,12 @@ from fastapi_base.modules.auth.cookies import (
     deliver_tokens,
     read_refresh_token,
 )
-from fastapi_base.modules.auth.dependencies import AuthServiceDep, ContextDep
+from fastapi_base.modules.auth.dependencies import (
+    ContextDep,
+    LoginServiceDep,
+    PasswordServiceDep,
+    RegistrationServiceDep,
+)
 from fastapi_base.modules.auth.schemas import (
     ActionTokenDTO,
     ChangePasswordDTO,
@@ -33,7 +38,7 @@ OptionalRefresh = Annotated[RefreshDTO | None, Body()]
 # Authentication endpoints
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(
-    dataDTO: RegisterDTO, service: AuthServiceDep, request_context: ContextDep
+    dataDTO: RegisterDTO, service: RegistrationServiceDep, request_context: ContextDep
 ) -> MessageDTO:
     logger.info("Register endpoint called")
     await service.register_user(dataDTO=dataDTO)
@@ -41,13 +46,17 @@ async def register(
 
 
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
-async def verify_email(dataDTO: ActionTokenDTO, service: AuthServiceDep) -> None:
+async def verify_email(
+    dataDTO: ActionTokenDTO, service: RegistrationServiceDep
+) -> None:
     logger.info("Verify email endpoint called", data=dataDTO)
     await service.verify_email(dataDTO=dataDTO)
 
 
 @router.post("/verify-email/resend", status_code=status.HTTP_202_ACCEPTED)
-async def resend_verification_email(email: str, service: AuthServiceDep) -> MessageDTO:
+async def resend_verification_email(
+    email: str, service: RegistrationServiceDep
+) -> MessageDTO:
     logger.info("Resend verification email endpoint called", email=email)
     await service.resend_verification_email(email=email)
     return MessageDTO(message="Verification email resent successfully")
@@ -61,7 +70,7 @@ async def resend_verification_email(email: str, service: AuthServiceDep) -> Mess
 async def login(
     dataDTO: LoginDTO,
     response: Response,
-    service: AuthServiceDep,
+    service: LoginServiceDep,
     request_context: ContextDep,
 ) -> TokenResponseDTO:
     logger.info("Login endpoint called")
@@ -74,7 +83,7 @@ async def login(
 async def refresh(
     request: Request,
     response: Response,
-    service: AuthServiceDep,
+    service: LoginServiceDep,
     request_context: ContextDep,
     body: OptionalRefresh = None,
 ) -> TokenResponseDTO:
@@ -89,7 +98,7 @@ async def refresh(
 async def logout(
     request: Request,
     response: Response,
-    service: AuthServiceDep,
+    service: LoginServiceDep,
     body: OptionalRefresh = None,
 ) -> None:
     logger.info("Logout endpoint called")
@@ -101,7 +110,7 @@ async def logout(
 async def logout_all(
     response: Response,
     principal: CurrentPrincipal,
-    service: AuthServiceDep,
+    service: LoginServiceDep,
 ) -> None:
     logger.info("Logout all endpoint called")
     await service.logout_all(principal)
@@ -116,7 +125,7 @@ async def logout_all(
         Depends(rate_limit_by_ip("forgot-password", limit=20, window_s=3600))
     ],
 )
-async def forgot_password(email: str, service: AuthServiceDep) -> MessageDTO:
+async def forgot_password(email: str, service: PasswordServiceDep) -> MessageDTO:
     logger.info("Forgot password endpoint called", email=email)
     await service.forgot_password(email=email)
     return MessageDTO(message="Password reset email sent successfully")
@@ -124,7 +133,7 @@ async def forgot_password(email: str, service: AuthServiceDep) -> MessageDTO:
 
 @router.post("/password/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 async def reset_password(
-    dataDTO: ResetPasswordDTO, response: Response, service: AuthServiceDep
+    dataDTO: ResetPasswordDTO, response: Response, service: PasswordServiceDep
 ) -> None:
     logger.info("Reset password endpoint called")
     await service.reset_password(dataDTO)
@@ -133,7 +142,7 @@ async def reset_password(
 
 @router.post("/password/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
-    dataDTO: ChangePasswordDTO, principal: CurrentPrincipal, service: AuthServiceDep
+    dataDTO: ChangePasswordDTO, principal: CurrentPrincipal, service: PasswordServiceDep
 ) -> None:
     logger.info("Change password endpoint called")
     await service.change_password(dataDTO, principal)
