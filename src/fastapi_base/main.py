@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
@@ -33,7 +32,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     db: Database = Database(settings)
     app.state.db = db
-    app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(5.0))
     # async with db.engine.begin() as conn:
     #     await conn.run_sync(Base.metadata.create_all)
     async with db.sessionmaker() as session:
@@ -41,7 +39,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        await app.state.http.aclose()
         await app.state.db.dispose()
         if redis is not None:
             await redis.aclose()
