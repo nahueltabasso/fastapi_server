@@ -30,7 +30,7 @@ class RefreshTokenRepository:
             .where(
                 RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None)
             )
-            .values(revoked_at=datetime.now())
+            .values(revoked_at=datetime.now(UTC))
         )
 
     async def revoke_all(

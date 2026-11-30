@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head><script src="https://accounts.google.com/gsi/client" async></script></head>
+<body>
+  <div id="g_id_onload"
+       data-client_id="xxxx.apps.googleusercontent.com"
+       data-callback="onGoogle"></div>
+  <div class="g_id_signin" data-type="standard"></div>
+  <pre id="out"></pre>
+  <script>
+    async function onGoogle(response) {
+      const idToken = response.credential;          // el ID token (JWT) firmado por Google
+      document.getElementById("out").textContent = idToken;
+      // Opcional: llamar directo a la API (requiere APP_CORS_ORIGINS)
+      const r = await fetch("http://localhost:8000/api/v1/auth/google-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id_token: idToken, client_type: "web" }),
+      });
+      console.log(r.status, await r.json());
+    }
+  </script>
+</body>
+</html>

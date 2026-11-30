@@ -18,6 +18,7 @@ from fastapi_base.modules.auth.dependencies import (
 from fastapi_base.modules.auth.schemas import (
     ActionTokenDTO,
     ChangePasswordDTO,
+    GoogleLoginDTO,
     LoginDTO,
     MessageDTO,
     RefreshDTO,
@@ -76,6 +77,20 @@ async def login(
     logger.info("Login endpoint called")
     return deliver_tokens(
         pair=await service.login(dataDTO, request_context), response=response
+    )
+
+
+@router.post("/google-login", status_code=status.HTTP_200_OK)
+async def google_login(
+    dataDTO: GoogleLoginDTO,
+    response: Response,
+    service: LoginServiceDep,
+    request_context: ContextDep,
+) -> TokenResponseDTO:
+    logger.info("Google login endpoint called")
+    return deliver_tokens(
+        pair=await service.login_with_google(dataDTO, request_context),
+        response=response,
     )
 
 

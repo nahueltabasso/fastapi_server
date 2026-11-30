@@ -3,8 +3,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Protocol
 
 import jwt
-from fastapi import Request
-from fastapi.params import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 

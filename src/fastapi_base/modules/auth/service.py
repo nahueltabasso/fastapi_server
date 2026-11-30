@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import jwt
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,20 +14,23 @@ from fastapi_base.core.security.passwords import (
     verify_password,
 )
 from fastapi_base.core.security.principal import Principal
+from fastapi_base.modules.auth.google import GoogleIdentity, GoogleVerifier
 from fastapi_base.modules.auth.mailer import AuthMailer
 from fastapi_base.modules.auth.models import TokenPurpose
 from fastapi_base.modules.auth.repository import ActionTokenRepository
 from fastapi_base.modules.auth.schemas import (
     ActionTokenDTO,
     ChangePasswordDTO,
+    GoogleLoginDTO,
     LoginDTO,
     RegisterDTO,
     ResetPasswordDTO,
 )
 from fastapi_base.modules.auth.sessions import SessionService, TokenPair
-from fastapi_base.modules.users.models import User, UserRole
+from fastapi_base.modules.users.models import Role, User, UserIdentity, UserRole
 from fastapi_base.modules.users.repository import (
     RoleRepository,
+    UserIdentityRepository,
     UserRepository,
     UserRoleRepository,
 )
@@ -164,11 +168,17 @@ class LoginService(TransactionalService):
         session: AsyncSession,
         *,
         user_repository: UserRepository,
+        user_identity_repository: UserIdentityRepository,
+        user_role_repository: UserRoleRepository,
         session_service: SessionService,
+        google: GoogleVerifier,
     ) -> None:
         super().__init__(session)
         self.user_repository = user_repository
+        self.user_identity_repository = user_identity_repository
+        self.user_role_repository = user_role_repository
         self.session_service = session_service
+        self.google = google
 
     async def login(
         self, dataDTO: LoginDTO, request_context: RequestContext
@@ -234,6 +244,81 @@ class LoginService(TransactionalService):
         """Logout all sessions for the user represented by the given principal."""
         async with self.transaction():
             await self.session_service.end_all(user_id=principal.user_id)
+
+    async def login_with_google(
+        self, dataDTO: GoogleLoginDTO, request_context: RequestContext
+    ) -> TokenPair:
+        """Authenticate the user using Google login and return a token pair."""
+        logger.info(
+            "Enter to login_with_google() with client_type=%s", dataDTO.client_type
+        )
+        identity = await self._verify_google(
+            id_token=dataDTO.id_token.get_secret_value()
+        )
+        now = datetime.now(UTC)
+        pair: TokenPair | None = None
+        async with self.transaction():
+            user = await self._find_user_or_link_google_user(identity=identity, now=now)
+            if user is not None and user.is_active:
+                user.register_successful_login()
+                pair = await self.session_service.start(
+                    user.id, dataDTO.client_type, request_context
+                )
+
+        if pair is not None:
+            return pair
+        raise BusinessLogicError(
+            message="An account with the provided Google identity could not be found or is inactive",
+            error_code=ErrorCode.UNAUTHORIZED,
+        )
+
+    async def _find_user_or_link_google_user(
+        self, identity: GoogleIdentity, now: datetime
+    ) -> User | None:
+        logger.info("Finding user or linking Google user with identity")
+        user_identity = await self.user_identity_repository.get(
+            GOOGLE, identity.subject
+        )
+        logger.info("User identity retrieved: %s", user_identity)
+        if user_identity is not None:
+            return await self.user_repository.get_by_id(user_identity.user_id)
+
+        user = await self.user_repository.find_by_email(email=identity.email)
+        if user is None:  # New user
+            user = await self.user_repository.save(
+                User(
+                    username=identity.email.split("@")[0] + "-googleuser",
+                    email=identity.email,
+                    email_verified_at=now,
+                    is_active=True,
+                )
+            )
+            logger.info("New google user created: %s", user)
+            await self.user_role_repository.save(
+                UserRole(user_id=user.id, role_id=Role.USER)
+            )
+        await self.user_identity_repository.save(
+            UserIdentity(
+                user_id=user.id,
+                provider=GOOGLE,
+                subject=identity.subject,
+                email=identity.email,
+            )
+        )
+        return user
+
+    async def _verify_google(self, id_token: str) -> GoogleIdentity:
+        try:
+            identity = await self.google.verify(id_token=id_token)
+        except jwt.PyJWTError as e:
+            raise BusinessLogicError(
+                message="Invalid Google token", error_code=ErrorCode.UNAUTHORIZED
+            ) from e
+        if not identity.email_verified:
+            raise BusinessLogicError(
+                message="Email not verified", error_code=ErrorCode.EMAIL_NOT_VERIFIED
+            )
+        return identity
 
 
 class PasswordService(TransactionalService):

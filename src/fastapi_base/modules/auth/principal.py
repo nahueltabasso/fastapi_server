@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fastapi_base.core.context import current_user
 from fastapi_base.core.security.principal import Principal
 from fastapi_base.modules.auth.repository import RefreshTokenRepository
 from fastapi_base.modules.auth.sessions import SessionService
@@ -23,6 +24,7 @@ async def load_principal(
     user = await user_repository.get_by_id(entity_id=user_id)
     if user is None or not user.is_active:
         return None
+    current_user.set(str(user.id))
     return Principal(
         user_id=user.id,
         session_id=session_id,
