@@ -1,1 +1,245 @@
 = *FastAPI Base Server*
+
+Backend template to quickly start new projects with *Python* and *FastAPI*. This template includes the basic modules that repeat in each projects as authentication, roles and permissions, generic CRUD operations, migrations and logging.
+
+You simply need to configure your environment variables and install the required dependencies to begin using this template, allowing you to focus exclusively on adding your business-specific modules.
+
+*What this template includes:*
+* Authentication module with email and password and Google Login (ID token)
+* Access Token JWT (EdDSA) and Refresh Token management
+* Email verification and password management (forgot, reset, change)
+* Roles with permissions management and protected endpoints by permissions.
+* Generic CRUD operations (router, service and repository) with pagination and filters
+* Rate Limiting with Redis or in memory in development env
+* Logs with structured logging using *structlog*
+
+NOTE: The `Todo` module is a reference example: show such as build a new module. Copy or delete when you start your own project.
+
+== *Stack*
+
+[cols="1,2, options="header"]
+|===
+| Component | Version 
+
+| Python | 3.14
+| FastAPI | 0.162.0
+| Pydantic / pydantic-settings | 2.14 / 2.16.1
+| SQLAlchemy (async) + asyncpg | 2.1.6 / 0.32.0
+| Alembic | 1.20.1
+| Redis | 7
+| Dependency Management | uv
+|===
+
+== *Quickstart* 
+
+Requirements: Python 3.14 `uv` and Docker
+
+=== *Clone the repository*
+[source, bash]
+----
+git clone https://github.com/nahueltabasso/fastapi_server
+cd fastapi_server
+----
+
+=== *Starting with `uv`*
+
+[source, bash]
+----
+# 1. Dependencies installation
+uv sync
+
+# 2. Environment variables configuration
+cp .env.example .env
+
+# 3. JWT Keys generation
+uv run python scripts/generate_jwt_keys.py
+
+# 4. Database and Redis (optional)
+docker compose up -d postgres redis
+
+# 5. Migrations
+uv run alembic upgrade head
+
+# 6. Run the server
+uv run uvicorn fastapi_base.main:create_app --factory --reload
+----
+
+
+=== *Starting with Docker*
+
+[source, bash]
+----
+# 1. Environment variables configuration
+cp .env.example .env
+
+# 2. Build the image
+docker compose build fastapi
+
+# 3. Database and Redis (optional)
+docker compose up -d postgres redis
+
+# 4. Run the server
+docker compose up -d fastapi
+----
+
+Open a browser and navigate to `http://localhost:8000/docs`
+
+Before running the server, make sure you have configured your environment variables and started the necessary services (Postgres and Redis) if required.
+
+*Check:*
+* `APP_DATABASE_URL` this variable must aim to `localhost` if run the app outside Docker and aim to `postgres` if run inside Docker.
+* Define `APP_POSTGRES_DB=<your_database_name>`.
+* For rate limiting with Redis, define `APP_REDIS_URL=redis://localhost:6379/0`. Without this variable, it is used memory limiting, only for development.
+* The roles `user` and `admin` with their respective permissions, they are created automatically to init the application.
+
+
+== *Configuration*
+Each environment variable starts with the prefix `APP_` and define in the `.env` file.
+
+[cols="2,1,2", options="header"]
+|===
+| Variable | Required | Default
+
+| `APP_ENV`
+| No
+| `local`
+
+| `APP_PROJECT_NAME`
+| No
+| `fastapi-base`
+
+| `APP_DATABASE_URL`
+| *Yes*
+| —
+
+| `POSTGRES_USER`
+| *Yes*
+| —
+
+| `POSTGRES_PASSWORD`
+| *Yes*
+| —
+
+| `APP_JWT_PRIVATE_KEY`
+| *Yes*
+| —
+
+| `APP_JWT_PUBLIC_KEY`
+| *Yes*
+| —
+
+| `APP_SMTP_HOST`
+| *Yes*
+| —
+
+| `APP_SMTP_PORT`
+| No
+| `587`
+
+| `APP_SMTP_USERNAME`
+| No
+| `null`
+
+| `APP_SMTP_PASSWORD`
+| No
+| `null`
+
+| `APP_SMTP_START_TLS`
+| No
+| `true`
+
+| `APP_MAIL_FROM`
+| *Yes*
+| —
+
+| `APP_FRONTEND_URL`
+| *Yes*
+| —
+
+| `APP_GOOGLE_CLIENT_IDS`
+| No
+| `[]`
+
+| `APP_CORS_ORIGINS`
+| No
+| `[]`
+|===
+
+
+== *Project Structure*
+
+[source, bash]
+----
+fastapi_server/
+├── app/
+│   ├── main.py
+│   ├── api/
+│   ├── core/
+│   ├── database/
+│   ├── shared/
+│   ├── modules/
+│       ├── auth/                # register, login, Google, refresh_token, passwords
+│       ├── users/               # profile, search, roles
+│       └── todo/                # example module
+├── scripts/
+├── alembic/
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+└── README.adoc
+----
+
+Each business module follow the same structure:
+
+[cols="1,2, options="header"]
+|===
+| File | Responsability 
+|`models.py`| Define the database models for the module
+|`schemas.py`| Define the Pydantic schemas for request and response validation
+|`repository.py`| Handle database operations for the module
+|`service.py`| Implement the business logic for the module
+|`router.py`| Define the API routes for the module
+|`dependencies.py`| Define the dependencies for the *module*
+|===
+
+
+== *Development*
+
+[source, bash]
+----
+uv run ruff check -- fix .  # lint
+uv run ruff format .        # format code
+uv run mypy                 # type (strict mode)
+----
+
+
+== *Migrations*
+
+[source, bash]
+----
+# Generate a new migration
+uv run alembic revision --autogenerate -m "New migration"
+
+# Apply the migrations
+uv run alembic upgrade head
+----
+
+== *Add a new Module*
+
+Example: module `projects`
+
+1. *Model* in `modules/projects/models.py` inheriting from `BaseEntity`.
+2. Register new model in `database/models.py`.
+3. *DTOs* in `schemas.py` inheriting from `BaseInputDTO`, `BaseOutputDTO` or `BaseFilterDTO`.
+4. *Permissions* in `permissions.py` defining the access control for the module.
+5. Add the permissions to roles in `database/seed.py` or insert the permission into the database.
+6. *Repository* in `repository.py` inheriting from `BaseRepository`. Implements `apply_filters()` for your filters.
+7. *Service* in `service.py` inheriting from `BaseService`. Write inside `async with self.transaction():`.
+8. *Dependencies* in `dependencies.py` defining the dependencies for the module.
+9. *Router* in `router.py` using `build_base_router(...)`. Add below the endpoints for this module.
+10. Include in `api/v1.py` con `api_router.include_router(...)` for the module's router.
+11. *Migration*: `uv run alembic revision --autogenerate -m "Add projects module"` and `uv run alembic upgrade head`.
+
+== *API Docs*
+
+The API documentation is available at the `/docs` endpoint of the running FastAPI server. It provides an interactive interface to explore and test the API endpoints.
