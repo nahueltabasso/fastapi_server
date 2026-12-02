@@ -5,6 +5,7 @@ Backend template to quickly start new projects with *Python* and *FastAPI*. This
 You simply need to configure your environment variables and install the required dependencies to begin using this template, allowing you to focus exclusively on adding your business-specific modules.
 
 *What this template includes:*
+
 * Authentication module with email and password and Google Login (ID token)
 * Access Token JWT (EdDSA) and Refresh Token management
 * Email verification and password management (forgot, reset, change)
@@ -87,6 +88,7 @@ Open a browser and navigate to `http://localhost:8000/docs`
 Before running the server, make sure you have configured your environment variables and started the necessary services (Postgres and Redis) if required.
 
 *Check:*
+
 * `APP_DATABASE_URL` this variable must aim to `localhost` if run the app outside Docker and aim to `postgres` if run inside Docker.
 * Define `APP_POSTGRES_DB=<your_database_name>`.
 * For rate limiting with Redis, define `APP_REDIS_URL=redis://localhost:6379/0`. Without this variable, it is used memory limiting, only for development.
