@@ -168,6 +168,7 @@ class LoginService(TransactionalService):
         session: AsyncSession,
         *,
         user_repository: UserRepository,
+        role_repository: RoleRepository,
         user_identity_repository: UserIdentityRepository,
         user_role_repository: UserRoleRepository,
         session_service: SessionService,
@@ -175,6 +176,7 @@ class LoginService(TransactionalService):
     ) -> None:
         super().__init__(session)
         self.user_repository = user_repository
+        self.role_repository = role_repository
         self.user_identity_repository = user_identity_repository
         self.user_role_repository = user_role_repository
         self.session_service = session_service
@@ -295,7 +297,10 @@ class LoginService(TransactionalService):
             )
             logger.info("New google user created: %s", user)
             await self.user_role_repository.save(
-                UserRole(user_id=user.id, role_id=Role.USER)
+                UserRole(
+                    user_id=user.id,
+                    role_id=await self.role_repository.find_by_role(Role.USER),
+                )
             )
         elif not identity.is_authorative:
             raise BusinessLogicError(

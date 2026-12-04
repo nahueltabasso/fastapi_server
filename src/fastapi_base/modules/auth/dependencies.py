@@ -59,6 +59,7 @@ def get_login_service(
     return LoginService(
         session=session,
         user_repository=UserRepository(session=session),
+        role_repository=RoleRepository(session=session),
         user_identity_repository=UserIdentityRepository(session=session),
         user_role_repository=UserRoleRepository(session=session),
         session_service=SessionService(RefreshTokenRepository(session=session)),
