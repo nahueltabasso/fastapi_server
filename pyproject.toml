@@ -29,8 +29,30 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "asgi-lifespan>=2.1.0",
     "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "time-machine>=3.6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+# Loop scope "session": the engine, the app and its connection pool are created
+# once; asyncpg connections are bound to the loop that opened them, so a
+# per-test loop makes them fail.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+# A bug that gets fixed must turn its xfail into a failure, not pass silently.
+xfail_strict = true
+markers = [
+    "unit: no database, no ASGI app (applied automatically under tests/unit)",
+    "integration: hits the test database through the API (tests/integration)",
+    "committed: writes real commits and truncates afterwards (committed_db)",
 ]
 
 [tool.ruff]
@@ -51,8 +73,8 @@ quote-style = "double"
 [tool.mypy]
 python_version = 3.14
 strict = true
-mypy_path = "src"
-packages = ["fastapi_base"]
+mypy_path = "src:."
+packages = ["fastapi_base", "tests"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
@@ -64,3 +86,9 @@ warn_required_dynamic_aliases = true
 [[tool.mypy.overrides]]
 module = "fastapi_base.shared.router"
 disable_error_code = ["valid-type", "no-any-return"]
+
+[[tool.mypy.overrides]]
+# `app.state` is typed as Any by Starlette; fixtures reading it would need an
+# ignore on every line.
+module = "tests.*"
+disable_error_code = ["no-any-return"]
