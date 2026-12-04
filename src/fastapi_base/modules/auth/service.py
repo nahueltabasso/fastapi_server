@@ -296,10 +296,11 @@ class LoginService(TransactionalService):
                 )
             )
             logger.info("New google user created: %s", user)
+            role = await self.role_repository.find_by_role(Role.USER)
             await self.user_role_repository.save(
                 UserRole(
                     user_id=user.id,
-                    role_id=await self.role_repository.find_by_role(Role.USER),
+                    role_id=role.id if role is not None else None,
                 )
             )
         elif not identity.is_authorative:
