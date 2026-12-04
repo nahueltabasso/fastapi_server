@@ -82,7 +82,7 @@ _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class RequestIdMiddleware:
-    """Middleware ASGI puro: pone X-Request-ID en la respuesta y en todos los logs de la request."""
+    """Middleware ASGI: add X-Request-ID to the response and bind it to the request context."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app

@@ -297,6 +297,11 @@ class LoginService(TransactionalService):
             await self.user_role_repository.save(
                 UserRole(user_id=user.id, role_id=Role.USER)
             )
+        elif not identity.is_authorative:
+            raise BusinessLogicError(
+                message="Sign in with your password",
+                error_code=ErrorCode.UNAUTHORIZED,
+            )
         await self.user_identity_repository.save(
             UserIdentity(
                 user_id=user.id,

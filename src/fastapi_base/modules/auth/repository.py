@@ -41,7 +41,7 @@ class RefreshTokenRepository:
             RefreshToken.revoked_at.is_(None),
         )
         if keep is not None:
-            stmt = stmt.where(RefreshToken.id != keep)
+            stmt = stmt.where(RefreshToken.family_id != keep)
         stmt = stmt.values(revoked_at=now)
         await self.session.execute(stmt)
 

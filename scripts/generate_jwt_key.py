@@ -18,7 +18,6 @@ public_pem = (
 
 
 def env_line(name: str, pem: str) -> str:
-    # El .env necesita todo en una línea: los saltos de línea se escriben como \n
     return f'{name}="' + pem.strip().replace("\n", "\\n") + '"'
 
 

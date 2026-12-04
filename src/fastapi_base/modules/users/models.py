@@ -57,8 +57,8 @@ class Role(BaseEntity):
             postgresql_where=text("NOT deleted"),
         ),
     )
-    USER = 1
-    ADMIN = 2
+    USER = "user"
+    ADMIN = "admin"
     role: Mapped[str] = mapped_column(String(50))
 
 
