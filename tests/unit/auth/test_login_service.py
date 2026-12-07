@@ -356,9 +356,9 @@ async def test_a_non_authoritative_address_cannot_claim_a_local_account(
 ) -> None:
     """U-100: without hd or gmail, Google does not own that mailbox."""
     doubles.google.verify.return_value = google_identity(
-        email="beatriz@tecso.coop", hosted_domain=None
+        email="beatriz@car.sa", hosted_domain=None
     )
-    doubles.users.find_by_email.return_value = make_user(email="beatriz@tecso.coop")
+    doubles.users.find_by_email.return_value = make_user(email="beatriz@car.sa")
 
     with pytest.raises(BusinessLogicError) as error:
         await _service(doubles).login_with_google(
@@ -373,7 +373,7 @@ async def test_a_non_authoritative_address_cannot_claim_a_local_account(
 
 @pytest.mark.parametrize(
     ("email", "hosted_domain"),
-    [("beatriz@gmail.com", None), ("beatriz@tecso.coop", "tecso.coop")],
+    [("beatriz@gmail.com", None), ("beatriz@car.sa", "car.sa")],
     ids=["gmail", "workspace"],
 )
 async def test_an_authoritative_address_links_to_the_existing_account(
