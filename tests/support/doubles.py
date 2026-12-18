@@ -27,6 +27,7 @@ class FakeSession:
         self.savepoints = 0
         self.savepoint_rollbacks = 0
         self.added: list[Any] = []
+        self.refreshed: list[Any] = []
         self.flushes = 0
 
     async def commit(self) -> None:
@@ -40,6 +41,9 @@ class FakeSession:
 
     def add(self, entity: Any) -> None:
         self.added.append(entity)
+
+    async def refresh(self, entity: Any) -> None:
+        self.refreshed.append(entity)
 
     def begin_nested(self) -> Any:
         @asynccontextmanager
@@ -102,17 +106,17 @@ def make_todo(
     entity_id: int = 1,
     title: str = "write the tests",
     state: str = "PENDING",
-    user_id: int = 7,
+    owner_id: int = 7,
 ) -> Todo:
     """A Todo shaped like a row that came back from the database."""
     return Todo(
         id=entity_id,
         title=title,
         state=state,
-        user_id=user_id,
+        owner_id=owner_id,
         created_at=ENTITY_NOW,
         updated_at=ENTITY_NOW,
-        created_user=str(user_id),
+        created_user=str(owner_id),
         updated_user=None,
         deleted=False,
     )

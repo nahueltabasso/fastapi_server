@@ -195,12 +195,26 @@ async def test_create_builds_the_entity_from_the_dto() -> None:
     repository.save.return_value = make_todo(title="from dto")
 
     result = await service.create(
-        TodoCreateDTO(title="from dto", state=TodoState.PENDING, user_id=7)
+        TodoCreateDTO(title="from dto", state=TodoState.PENDING)
     )
 
     saved = repository.save.await_args.args[0]
     assert isinstance(saved, Todo)
     assert saved.title == "from dto"
-    assert saved.user_id == 7
     assert result.title == "from dto"
     assert session.commits == 1
+
+
+async def test_create_takes_no_owner_from_the_dto() -> None:
+    """U-48: build_entity copies the DTO and nothing else.
+
+    The owner is stamped by OwnedRepository.save, so the entity BaseService
+    hands over still has none. This is the half of the IDOR fix that lives
+    here: the generic service has no way to set an owner from the request.
+    """
+    service, repository, _ = _service()
+    repository.save.return_value = make_todo()
+
+    await service.create(TodoCreateDTO(title="from dto", state=TodoState.PENDING))
+
+    assert repository.save.await_args.args[0].owner_id is None
