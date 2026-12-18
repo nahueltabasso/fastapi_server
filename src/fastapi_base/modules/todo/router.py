@@ -25,6 +25,7 @@ router = build_base_router(
     update_schema=TodoUpdateDTO,
     filter_schema=TodoFilterDTO,
     read_schema=TodoReadDTO,
+    expose_search=True,
     read_permission=TodoPermission.READ,
     write_permission=TodoPermission.WRITE,
 )

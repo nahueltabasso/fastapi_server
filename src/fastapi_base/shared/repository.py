@@ -5,7 +5,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_base.core.exceptions import BusinessLogicError, ErrorCode
-from fastapi_base.database.base import BaseEntity
+from fastapi_base.database.base import BaseEntity, OwnedEntity
 from fastapi_base.shared.schemas import BaseFilterDTO
 
 
@@ -17,9 +17,26 @@ class BaseRepository[ModelT: BaseEntity, FilterT: BaseFilterDTO]:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Init subclass for the repository."""
+        super().__init_subclass__(**kwargs)
+        model = cls.__dict__.get("model")
+        if (
+            isinstance(model, type)
+            and issubclass(model, OwnedEntity)
+            and not issubclass(cls, OwnedRepository)
+        ):
+            raise TypeError(
+                f"{cls.__name__}: {model.__name__} is an OwnedEntity, but the repository is not an OwnedRepository"
+            )
+
     def base_query(self) -> Select[ModelT]:
         """Starting point for every read: excludes soft-deleted rows."""
-        return select(self.model).where(self.model.deleted.is_(False))
+        return self.scope(select(self.model).where(self.model.deleted.is_(False)))
+
+    def scope(self, stmt: Select[Any]) -> Select[Any]:
+        """Row-level restrictions for the query to every read. None by default"""
+        return stmt
 
     async def find_all(self) -> Sequence[ModelT]:
         """Get all entities that are not soft-deleted."""
@@ -75,3 +92,22 @@ class BaseRepository[ModelT: BaseEntity, FilterT: BaseFilterDTO]:
         """Soft delete an entity by setting its deleted flag to True."""
         entity.deleted = True
         await self.session.flush()
+
+
+class OwnedRepository[ModelT: OwnedEntity, FilterT: BaseFilterDTO](
+    BaseRepository[ModelT, FilterT]
+):
+    """Repository for entities that belongs to one user."""
+
+    def __init__(self, session: AsyncSession, *, owner_id: int) -> None:
+        super().__init__(session)
+        self.owner_id = owner_id
+
+    def scope(self, stmt: Select[Any]) -> Select[Any]:
+        """Row-level restrictions for the query to every read based on the owner."""
+        return stmt.where(self.model.owner_id == self.owner_id)
+
+    async def save(self, entity: ModelT) -> ModelT:
+        """Save an entity to the database with owner_id set."""
+        entity.owner_id = self.owner_id
+        return await super().save(entity)

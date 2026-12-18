@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Identity, MetaData, false, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, MetaData, false, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -40,3 +40,15 @@ class BaseEntity(Base):
     deleted: Mapped[bool] = mapped_column(
         default=False, server_default=false(), sort_order=100
     )
+
+
+class OwnedEntity(BaseEntity):
+    """Entity that belongs to one user."""
+
+    __abstract__ = True
+
+    @declared_attr
+    def owner_id(cls) -> Mapped[int]:
+        return mapped_column(
+            BigInteger, ForeignKey("auth_users.id", ondelete="CASCADE"), index=True
+        )

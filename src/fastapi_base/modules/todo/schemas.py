@@ -14,7 +14,6 @@ class TodoState(StrEnum):
 class TodoCreateDTO(BaseInputDTO):
     title: str = Field(..., max_length=120)
     state: TodoState = Field(default=TodoState.PENDING)
-    user_id: int
 
 
 class TodoUpdateDTO(BaseInputDTO):
@@ -25,7 +24,7 @@ class TodoUpdateDTO(BaseInputDTO):
 class TodoReadDTO(BaseOutputDTO):
     title: str
     state: TodoState
-    user_id: int
+    owner_id: int
 
 
 class TodoFilterDTO(BaseFilterDTO):

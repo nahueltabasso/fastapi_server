@@ -5,15 +5,15 @@ from sqlalchemy import Select
 
 from fastapi_base.modules.todo.models import Todo
 from fastapi_base.modules.todo.schemas import TodoFilterDTO
-from fastapi_base.shared.repository import BaseRepository
+from fastapi_base.shared.repository import OwnedRepository
 
 
-class TodoRepository(BaseRepository[Todo, TodoFilterDTO]):
+class TodoRepository(OwnedRepository[Todo, TodoFilterDTO]):
     model = Todo
 
-    async def get_by_state(self, state: str, user_id: int) -> Sequence[Todo]:
+    async def get_by_state(self, state: str) -> Sequence[Todo]:
         result = await self.session.execute(
-            self.base_query().where(Todo.state == state, Todo.user_id == user_id)
+            self.base_query().where(Todo.state == state)
         )
         return result.scalars().all()
 

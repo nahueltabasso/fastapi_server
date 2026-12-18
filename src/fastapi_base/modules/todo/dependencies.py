@@ -10,7 +10,8 @@ from fastapi_base.shared.security import CurrentPrincipal
 
 def get_todo_service(session: SessionDep, principal: CurrentPrincipal) -> TodoService:
     return TodoService(
-        session=session, repository=TodoRepository(session=session), principal=principal
+        session=session,
+        repository=TodoRepository(session=session, owner_id=principal.user_id),
     )
 
 
