@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -21,7 +21,7 @@ from fastapi_base.modules.auth.principal import load_principal, session_revoker_
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     configure_logging(json_logs=settings.json_logs, level=settings.logging_level)
     redis = Redis.from_url(settings.redis_url) if settings.redis_url else None
@@ -32,8 +32,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     db: Database = Database(settings)
     app.state.db = db
-    # async with db.engine.begin() as conn:
-    #     await conn.run_sync(Base.metadata.create_all)
+    app.state.settings = settings
+    app.state.principal_loader = load_principal
+    app.state.session_revoker_factory = session_revoker_factory
     async with db.sessionmaker() as session:
         await seed_roles(session)
     try:
@@ -55,10 +56,6 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if not is_prod else None,
     )
-
-    app.state.settings = settings
-    app.state.principal_loader = load_principal
-    app.state.session_revoker_factory = session_revoker_factory
 
     app.add_middleware(
         CORSMiddleware,
