@@ -18,7 +18,7 @@ NOTE: The `Todo` module is a reference example: show such as build a new module.
 
 == *Stack*
 
-[cols="1,2, options="header"]
+[cols="1,2", options="header"]
 |===
 | Component | Version 
 
@@ -53,7 +53,7 @@ uv sync
 cp .env.example .env
 
 # 3. JWT Keys generation
-uv run python scripts/generate_jwt_keys.py
+uv run python scripts/generate_jwt_key.py
 
 # 4. Database and Redis (optional)
 docker compose up -d postgres redis
@@ -73,17 +73,21 @@ uv run uvicorn fastapi_base.main:create_app --factory --reload
 # 1. Environment variables configuration
 cp .env.example .env
 
-# 2. Build the image
-docker compose build fastapi
+# 2. Build the image for dev
+docker compose build server_dev
 
-# 3. Database and Redis (optional)
+# 3. Database and Redis (Redis optional)
 docker compose up -d postgres redis
 
 # 4. Run the server
-docker compose up -d fastapi
+docker compose up -d server_dev
+
+# If you want to run only the server_dev container
+docker compose up -d --no-deps server_dev
 ----
 
 Open a browser and navigate to `http://localhost:8000/docs`
+If you are running the server inside Docker open a browser and navigate to `http://localhost:8001/docs`
 
 Before running the server, make sure you have configured your environment variables and started the necessary services (Postgres and Redis) if required.
 
@@ -119,6 +123,10 @@ Each environment variable starts with the prefix `APP_` and define in the `.env`
 | —
 
 | `POSTGRES_PASSWORD`
+| *Yes*
+| —
+
+| `POSTGRES_DB`
 | *Yes*
 | —
 
@@ -185,6 +193,7 @@ fastapi_server/
 │       └── todo/                # example module
 ├── scripts/
 ├── alembic/
+├── tests/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example
@@ -193,7 +202,7 @@ fastapi_server/
 
 Each business module follow the same structure:
 
-[cols="1,2, options="header"]
+[cols="1,2", options="header"]
 |===
 | File | Responsability 
 |`models.py`| Define the database models for the module
@@ -209,7 +218,7 @@ Each business module follow the same structure:
 
 [source, bash]
 ----
-uv run ruff check -- fix .  # lint
+uv run ruff check --fix .  # lint
 uv run ruff format .        # format code
 uv run mypy                 # type (strict mode)
 ----
@@ -230,12 +239,12 @@ uv run alembic upgrade head
 
 Example: module `projects`
 
-1. *Model* in `modules/projects/models.py` inheriting from `BaseEntity`.
+1. *Model* in `modules/projects/models.py` inheriting from `BaseEntity` but if the entity is belong to a user must be interiting from `OwnedEntity`.
 2. Register new model in `database/models.py`.
 3. *DTOs* in `schemas.py` inheriting from `BaseInputDTO`, `BaseOutputDTO` or `BaseFilterDTO`.
 4. *Permissions* in `permissions.py` defining the access control for the module.
 5. Add the permissions to roles in `database/seed.py` or insert the permission into the database.
-6. *Repository* in `repository.py` inheriting from `BaseRepository`. Implements `apply_filters()` for your filters.
+6. *Repository* in `repository.py` inheriting from `BaseRepository` or `OwnedRepository`. Implements `apply_filters()` for your filters.
 7. *Service* in `service.py` inheriting from `BaseService`. Write inside `async with self.transaction():`.
 8. *Dependencies* in `dependencies.py` defining the dependencies for the module.
 9. *Router* in `router.py` using `build_base_router(...)`. Add below the endpoints for this module.
