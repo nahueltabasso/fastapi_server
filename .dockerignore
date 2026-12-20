@@ -26,7 +26,6 @@ wheels/
 .DS_Store
 
 tests/
-README.adoc
 
 Dockerfile
 .dockerignore
