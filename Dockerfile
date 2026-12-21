@@ -57,10 +57,9 @@ CMD ["uvicorn", "fastapi_base.main:create_app", "--factory", "--reload", "--host
 # Prod Stage
 FROM builder as prod
 
+RUN useradd --system --no-create-home --uid 10001 app
 COPY . . 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project
-RUN useradd --system --no-create-home --uid 10001 app
+    uv sync --locked --no-dev
 USER app
-COPY . .
 CMD ["uvicorn", "fastapi_base.main:create_app", "--factory", "--host", "0.0.0.0", "--workers", "1"]
