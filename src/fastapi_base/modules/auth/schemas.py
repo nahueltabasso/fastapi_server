@@ -1,21 +1,22 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, SecretStr
 
 from fastapi_base.shared.schemas import BaseInputDTO
 
 ClientType = Literal["web", "mobile"]
+LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 
 
 class RegisterDTO(BaseInputDTO):
     username: str = Field(max_length=50)
-    email: EmailStr = Field(max_length=255)
+    email: LowerEmail = Field(max_length=255)
     password: SecretStr = Field(min_length=8, max_length=255)
     confirm_password: SecretStr = Field(min_length=8, max_length=255)
 
 
 class LoginDTO(BaseInputDTO):
-    email: EmailStr = Field(max_length=255)
+    email: LowerEmail = Field(max_length=255)
     password: SecretStr = Field(max_length=255)
     client_type: ClientType = "web"
 

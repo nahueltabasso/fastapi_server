@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -44,6 +44,7 @@ class User(BaseEntity):
 
     def register_successful_login(self) -> None:
         self.failed_login_count = 0
+        self.last_loging_at = datetime.now(UTC)
         self.user_locked = False
 
 

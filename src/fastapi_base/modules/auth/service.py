@@ -81,28 +81,38 @@ class RegistrationService(TransactionalService):
             )
 
         password_hash = await hash_password(password=password)
-        raw_token: str | None = None
+
+        user_db: User | None = await self.user_repository.find_by_email(
+            email=dataDTO.email
+        )
+        if user_db is not None:
+            raise BusinessLogicError(
+                message="User with this email already exists",
+                error_code=ErrorCode.EMAIL_ALREADY_EXISTS,
+            )
+        user_db = await self.user_repository.find_by_username(username=dataDTO.username)
+        if user_db is not None:
+            raise BusinessLogicError(
+                message="User with this username already exists",
+                error_code=ErrorCode.USERNAME_ALREADY_EXISTS,
+            )
 
         async with self.transaction():
-            if await self.user_repository.find_by_email(email=dataDTO.email) is None:
-                user: User = await self.user_repository.save(
-                    User(
-                        username=dataDTO.username,
-                        email=dataDTO.email,
-                        password=password_hash,
-                    )
+            user: User = await self.user_repository.save(
+                User(
+                    username=dataDTO.username,
+                    email=dataDTO.email,
+                    password=password_hash,
                 )
-                await self._assign_default_role(user_id=user.id)
-                raw_token = await self.action_token_repository.issue(
-                    user_id=user.id,
-                    purpose=TokenPurpose.VERIFY_EMAIL,
-                    ttl=self.verify_ttl,
-                )
-
-        if raw_token is not None:
-            self.deferred.add(
-                self.mailer.send_verification_email, user.email, raw_token
             )
+            await self._assign_default_role(user_id=user.id)
+            raw_token = await self.action_token_repository.issue(
+                user_id=user.id,
+                purpose=TokenPurpose.VERIFY_EMAIL,
+                ttl=self.verify_ttl,
+            )
+
+        self.deferred.add(self.mailer.send_verification_email, user.email, raw_token)
 
     async def verify_email(self, dataDTO: ActionTokenDTO) -> None:
         """Verify the user's email using the provided action token."""
@@ -136,12 +146,16 @@ class RegistrationService(TransactionalService):
                 raise BusinessLogicError(
                     message="User not found", error_code=ErrorCode.NOT_FOUND
                 )
-            if user is not None and user.email_verified_at is None:
-                raw_token = await self.action_token_repository.issue(
-                    user_id=user.id,
-                    purpose=TokenPurpose.VERIFY_EMAIL,
-                    ttl=self.verify_ttl,
+            if user.email_verified_at is not None:
+                raise BusinessLogicError(
+                    message="Email already verified",
+                    error_code=ErrorCode.EMAIL_ALREADY_VERIFIED,
                 )
+            raw_token = await self.action_token_repository.issue(
+                user_id=user.id,
+                purpose=TokenPurpose.VERIFY_EMAIL,
+                ttl=self.verify_ttl,
+            )
         if raw_token is not None:
             self.deferred.add(self.mailer.send_verification_email, email, raw_token)
 
@@ -425,7 +439,8 @@ class PasswordService(TransactionalService):
         )
         if not valid:
             raise BusinessLogicError(
-                message="Invalid current password", error_code=ErrorCode.UNAUTHORIZED
+                message="Invalid current password",
+                error_code=ErrorCode.INVALID_CURRENT_PASSWORD,
             )
 
         # Save the new password for the user

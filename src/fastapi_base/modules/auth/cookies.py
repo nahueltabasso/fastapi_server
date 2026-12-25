@@ -1,11 +1,14 @@
 from datetime import UTC, datetime
 
+import structlog
 from fastapi import Request, Response
 
 from fastapi_base.core.config import get_settings
 from fastapi_base.core.exceptions import BusinessLogicError, ErrorCode
 from fastapi_base.modules.auth.schemas import RefreshDTO, TokenResponseDTO
 from fastapi_base.modules.auth.sessions import TokenPair
+
+logger = structlog.get_logger(__name__)
 
 settings = get_settings()
 REFRESH_COOKIE_PATH = f"{settings.api_prefix}/auth/"
@@ -25,6 +28,7 @@ def deliver_tokens(pair: TokenPair, response: Response) -> TokenResponseDTO:
     Returns:
         TokenResponseDTO: The response DTO containing the access token and expiration info.
     """
+    logger.info("Delivering tokens for client_type=%s", pair.client_type)
     if pair.client_type == "mobile":
         return TokenResponseDTO(
             access_token=pair.access_token,
@@ -43,6 +47,7 @@ def deliver_tokens(pair: TokenPair, response: Response) -> TokenResponseDTO:
     return TokenResponseDTO(
         access_token=pair.access_token,
         expires_in=pair.expires_in,
+        refresh_token=pair.refresh_token,
     )
 
 
@@ -54,11 +59,13 @@ def clear_refresh_cookie(response: Response) -> None:
     )
 
 
-def read_refresh_token(request: Request, body: RefreshDTO | None) -> str:
+def read_refresh_token(
+    request: Request, body: RefreshDTO | None, x_requested_with: str | None
+) -> str:
     """Read a refresh token from the request."""
     cookie = request.cookies.get(settings.refresh_cookie_name)
     if cookie is not None:
-        if request.headers.get("x-requested-with") != CSRF_HEADER_VALUE:
+        if x_requested_with != CSRF_HEADER_VALUE:
             raise BusinessLogicError(
                 message="Missing CSRF header", error_code=ErrorCode.UNAUTHORIZED
             )

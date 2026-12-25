@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Body, Depends, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Header, Request, Response, status
 
 from fastapi_base.core.rate_limit import rate_limit_by_ip
 from fastapi_base.modules.auth.cookies import (
@@ -35,9 +35,21 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 OptionalRefresh = Annotated[RefreshDTO | None, Body()]
 
+CsrfHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-Requested-With",
+        description="CSRF header for web clients, value 'fetch'",
+    ),
+]
+
 
 # Authentication endpoints
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_by_ip("register", limit=20, window_s=3600))],
+)
 async def register(
     dataDTO: RegisterDTO, service: RegistrationServiceDep, request_context: ContextDep
 ) -> MessageDTO:
@@ -54,7 +66,13 @@ async def verify_email(
     await service.verify_email(dataDTO=dataDTO)
 
 
-@router.post("/verify-email/resend", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/verify-email/resend",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[
+        Depends(rate_limit_by_ip("resend_verification", limit=20, window_s=3600))
+    ],
+)
 async def resend_verification_email(
     email: str, service: RegistrationServiceDep
 ) -> MessageDTO:
@@ -80,7 +98,11 @@ async def login(
     )
 
 
-@router.post("/google-login", status_code=status.HTTP_200_OK)
+@router.post(
+    "/google-login",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit_by_ip("google-login", limit=10, window_s=60))],
+)
 async def google_login(
     dataDTO: GoogleLoginDTO,
     response: Response,
@@ -100,11 +122,12 @@ async def refresh(
     response: Response,
     service: LoginServiceDep,
     request_context: ContextDep,
+    x_requested_with: CsrfHeader = None,
     body: OptionalRefresh = None,
 ) -> TokenResponseDTO:
     logger.info("Refresh endpoint called")
     pair = await service.refresh_token(
-        read_refresh_token(request, body), request_context
+        read_refresh_token(request, body, x_requested_with), request_context
     )
     return deliver_tokens(pair=pair, response=response)
 
@@ -114,10 +137,11 @@ async def logout(
     request: Request,
     response: Response,
     service: LoginServiceDep,
+    x_requested_with: CsrfHeader = None,
     body: OptionalRefresh = None,
 ) -> None:
     logger.info("Logout endpoint called")
-    await service.logout(read_refresh_token(request, body))
+    await service.logout(read_refresh_token(request, body, x_requested_with))
     clear_refresh_cookie(response)
 
 
@@ -157,7 +181,11 @@ async def reset_password(
 
 @router.post("/password/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
-    dataDTO: ChangePasswordDTO, principal: CurrentPrincipal, service: PasswordServiceDep
+    dataDTO: ChangePasswordDTO,
+    principal: CurrentPrincipal,
+    service: PasswordServiceDep,
+    response: Response,
 ) -> None:
     logger.info("Change password endpoint called")
     await service.change_password(dataDTO, principal)
+    clear_refresh_cookie(response)
