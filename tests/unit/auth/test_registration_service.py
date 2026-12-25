@@ -93,17 +93,40 @@ async def test_nothing_is_written_when_the_input_is_refused(
 # --------------------------------------------------------------------------- #
 # U-83
 # --------------------------------------------------------------------------- #
-async def test_registering_a_known_address_writes_nothing_and_says_nothing(
+async def test_registering_a_known_address_is_refused_and_writes_nothing(
     doubles: AuthDoubles,
 ) -> None:
-    """U-83: answering differently would say who is registered."""
+    """U-83: be89f38 chose an explicit conflict over an identical answer."""
     doubles.users.find_by_email.return_value = make_user()
 
-    await _service(doubles).register_user(_register())
+    with pytest.raises(BusinessLogicError) as error:
+        await _service(doubles).register_user(_register())
 
+    assert error.value.error_code == ErrorCode.EMAIL_ALREADY_EXISTS
+    doubles.users.find_by_username.assert_not_awaited()
     doubles.users.save.assert_not_awaited()
     doubles.action_tokens.issue.assert_not_awaited()
     doubles.deferred.add.assert_not_called()
+
+
+async def test_registering_a_known_username_is_refused_and_writes_nothing(
+    doubles: AuthDoubles,
+) -> None:
+    """U-83."""
+    doubles.users.find_by_username.return_value = make_user()
+
+    with pytest.raises(BusinessLogicError) as error:
+        await _service(doubles).register_user(_register())
+
+    assert error.value.error_code == ErrorCode.USERNAME_ALREADY_EXISTS
+    doubles.users.save.assert_not_awaited()
+    doubles.action_tokens.issue.assert_not_awaited()
+    doubles.deferred.add.assert_not_called()
+
+
+def test_the_registration_email_is_stored_lowercase() -> None:
+    """U-83: the unique index is case-sensitive, so case must not tell users apart."""
+    assert _register(email="Beatriz@Example.ORG").email == "beatriz@example.org"
 
 
 # --------------------------------------------------------------------------- #
@@ -240,13 +263,16 @@ async def test_resending_to_an_unknown_address_is_a_not_found(
     doubles.deferred.add.assert_not_called()
 
 
-async def test_resending_to_a_verified_account_sends_nothing(
+async def test_resending_to_a_verified_account_is_refused_and_sends_nothing(
     doubles: AuthDoubles,
 ) -> None:
     """U-87."""
     doubles.users.find_by_email.return_value = make_user(verified=True)
 
-    await _service(doubles).resend_verification_email(email=EMAIL)
+    with pytest.raises(BusinessLogicError) as error:
+        await _service(doubles).resend_verification_email(email=EMAIL)
+
+    assert error.value.error_code == ErrorCode.EMAIL_ALREADY_VERIFIED
 
     doubles.action_tokens.issue.assert_not_awaited()
     doubles.deferred.add.assert_not_called()

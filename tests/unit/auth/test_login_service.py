@@ -8,10 +8,12 @@ is the branch each outcome takes.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import jwt
 import pytest
+import time_machine
 from pydantic import SecretStr
 
 from fastapi_base.core.exceptions import BusinessLogicError, ErrorCode
@@ -33,6 +35,7 @@ from tests.unit.auth.conftest import (
 )
 
 ID_TOKEN = "g" * 200
+LOGIN_AT = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 GOOGLE_EMAIL = "newcomer@gmail.com"
 
 
@@ -172,6 +175,20 @@ async def test_a_correct_login_clears_the_failure_counter(
     assert user.failed_login_count == 0
     assert user.user_locked is False
     assert doubles.session.commits == 1
+
+
+async def test_a_correct_login_records_when_it_happened(
+    doubles: AuthDoubles, verify: AsyncMock
+) -> None:
+    """U-93."""
+    user = make_user()
+    doubles.users.find_by_email.return_value = user
+    doubles.sessions.start.return_value = make_pair()
+
+    with time_machine.travel(LOGIN_AT, tick=False):
+        await _service(doubles).login(_login(), REQUEST_CONTEXT)
+
+    assert user.last_loging_at == LOGIN_AT
 
 
 async def test_a_password_hashed_with_older_parameters_is_upgraded(

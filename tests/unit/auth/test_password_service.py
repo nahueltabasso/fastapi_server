@@ -225,7 +225,8 @@ async def test_changing_a_password_with_the_wrong_current_one_is_refused(
     with pytest.raises(BusinessLogicError) as error:
         await _service(doubles).change_password(_change(), PRINCIPAL)
 
-    assert error.value.error_code == ErrorCode.UNAUTHORIZED
+    # Not UNAUTHORIZED: a 401 would make the client think the session expired.
+    assert error.value.error_code == ErrorCode.INVALID_CURRENT_PASSWORD
     assert error.value.message == "Invalid current password"
     doubles.sessions.end_all.assert_not_awaited()
 

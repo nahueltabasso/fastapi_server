@@ -70,7 +70,7 @@ async def test_a_web_client_refreshes_through_the_cookie_with_the_csrf_header(
     response = await client.post(f"{AUTH}/refresh", headers=CSRF_HEADER)
 
     assert response.status_code == 200
-    assert response.json()["refresh_token"] is None
+    assert response.json()["refresh_token"]
     assert get_settings().refresh_cookie_name in response.headers["set-cookie"]
 
 

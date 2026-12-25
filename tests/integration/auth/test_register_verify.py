@@ -116,16 +116,20 @@ async def test_the_verification_email_carries_a_token_stored_as_its_hash(
     assert stored.token_hash != message.token
 
 
-async def test_registering_a_known_address_answers_the_same_and_changes_nothing(
-    client: AsyncClient, db_session: AsyncSession, emails: FakeEmailSender
+@pytest.mark.parametrize("email", [NEW_EMAIL, NEW_EMAIL.upper()], ids=["same", "upper"])
+async def test_registering_a_known_address_conflicts_and_changes_nothing(
+    client: AsyncClient, db_session: AsyncSession, emails: FakeEmailSender, email: str
 ) -> None:
-    """I-09: a different answer here would say who is already registered."""
-    first = await client.post(f"{AUTH}/register", json=_payload())
+    """I-09: an explicit conflict since be89f38; case does not make it new."""
+    await client.post(f"{AUTH}/register", json=_payload())
     emails.clear()
 
-    second = await client.post(f"{AUTH}/register", json=_payload())
+    second = await client.post(
+        f"{AUTH}/register", json=_payload(username="someone-else", email=email)
+    )
 
-    assert (second.status_code, second.json()) == (first.status_code, first.json())
+    assert second.status_code == 409
+    assert second.json()["error_code"] == "EMAIL_ALREADY_EXISTS"
     assert emails.messages == []
     assert (
         await db_session.scalar(
@@ -193,7 +197,7 @@ async def test_a_malformed_registration_is_refused(
 async def test_a_duplicate_username_conflicts(
     users: UserFactory, client: AsyncClient
 ) -> None:
-    """I-13: register only guards the e-mail, so the unique index fires."""
+    """I-13: checked by the service, before the unique index would fire."""
     taken = await users.make_user("taken")
 
     response = await client.post(
@@ -202,7 +206,7 @@ async def test_a_duplicate_username_conflicts(
     )
 
     assert response.status_code == 409
-    assert response.json()["error_code"] == "DB_ERROR"
+    assert response.json()["error_code"] == "USERNAME_ALREADY_EXISTS"
 
 
 # --------------------------------------------------------------------------- #
@@ -340,7 +344,7 @@ async def test_the_previous_token_dies_when_a_new_one_is_sent(
     assert fresh.status_code == 204
 
 
-async def test_resending_to_a_verified_account_sends_nothing(
+async def test_resending_to_a_verified_account_conflicts_and_sends_nothing(
     users: UserFactory, client: AsyncClient, emails: FakeEmailSender
 ) -> None:
     """I-19: for an unknown address this answers 404 instead; see X-04."""
@@ -351,5 +355,6 @@ async def test_resending_to_a_verified_account_sends_nothing(
         f"{AUTH}/verify-email/resend", params={"email": user.email}
     )
 
-    assert response.status_code == 202
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "EMAIL_ALREADY_VERIFIED"
     assert emails.messages == []

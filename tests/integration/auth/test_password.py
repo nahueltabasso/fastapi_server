@@ -12,6 +12,7 @@ from httpx import AsyncClient
 
 from fastapi_base.core.config import get_settings
 from fastapi_base.core.rate_limit import InMemoryRateLimiter
+from fastapi_base.modules.auth.cookies import CSRF_HEADER_VALUE
 from tests.support.factories import DEFAULT_PASSWORD, EMAIL_DOMAIN, UserFactory
 from tests.support.fakes import FakeEmailSender
 
@@ -19,6 +20,7 @@ AUTH = "/api/v1/auth"
 ME = "/api/v1/users/me"
 NEW_PASSWORD = "Rotated-Passw0rd!"
 UNKNOWN_EMAIL = f"nobody-here@{EMAIL_DOMAIN}"
+CSRF_HEADER = {"X-Requested-With": CSRF_HEADER_VALUE}
 FORGOT_LIMIT = 20
 """auth/router.py: rate_limit_by_ip("forgot-password", limit=20, window_s=3600)."""
 
@@ -283,6 +285,26 @@ async def test_a_password_change_notifies_the_account(
     assert emails.last_to(user.email).subject == "Your password has been changed"
 
 
+async def test_a_web_password_change_clears_the_refresh_cookie(
+    users: UserFactory, client: AsyncClient
+) -> None:
+    """I-49: every session is closed, so the browser must not keep a dead cookie."""
+    user = await users.make_user("webchange")
+    session = await users.login(user, client_type="web")
+
+    response = await client.post(
+        f"{AUTH}/password/change-password",
+        json=_change_body(),
+        headers=session.headers,
+    )
+
+    assert response.status_code == 204
+    assert "Max-Age=0" in response.headers["set-cookie"]
+    assert (await client.post(f"{AUTH}/refresh", headers=CSRF_HEADER)).status_code == (
+        401
+    )
+
+
 async def test_a_wrong_current_password_is_refused(
     users: UserFactory, client: AsyncClient
 ) -> None:
@@ -296,7 +318,9 @@ async def test_a_wrong_current_password_is_refused(
         headers=session.headers,
     )
 
-    assert response.status_code == 401
+    # 400, not 401: a 401 would make the client think the session expired.
+    assert response.status_code == 400
+    assert response.json()["error_code"] == "INVALID_CURRENT_PASSWORD"
     assert response.json()["message"] == "Invalid current password"
     assert (await client.get(ME, headers=session.headers)).status_code == 200
 

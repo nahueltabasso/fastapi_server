@@ -59,10 +59,10 @@ async def _login(
 # --------------------------------------------------------------------------- #
 # I-20 a I-22: what a successful login hands back
 # --------------------------------------------------------------------------- #
-async def test_a_web_login_answers_without_the_refresh_token(
+async def test_a_web_login_answers_with_the_refresh_token_in_the_body(
     users: UserFactory, client: AsyncClient
 ) -> None:
-    """I-20."""
+    """I-20: besides the cookie, a deliberate decision since be89f38."""
     user = await users.make_user("web")
 
     response = await client.post(
@@ -74,7 +74,21 @@ async def test_a_web_login_answers_without_the_refresh_token(
     assert response.status_code == 200
     assert body["token_type"] == "Bearer"
     assert body["expires_in"] == get_settings().access_token_ttl_minutes * 60
-    assert body["refresh_token"] is None
+    assert body["refresh_token"]
+
+
+async def test_the_login_email_is_case_insensitive(
+    users: UserFactory, client: AsyncClient
+) -> None:
+    """I-20."""
+    user = await users.make_user("casing")
+
+    response = await client.post(
+        f"{AUTH}/login",
+        json={"email": user.email.upper(), "password": user.password},
+    )
+
+    assert response.status_code == 200
 
 
 @pytest.mark.parametrize(
